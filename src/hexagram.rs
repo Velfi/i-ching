@@ -127,6 +127,9 @@ impl Hexagram {
     }
 
     /// Get a `Vec` of `usize`s representing the positions of lines that are marked as "changing".
+    ///
+    /// Positions are counted from the bottom, 1 to 6, as the line texts are numbered:
+    /// position 1 is the lowest line of the "below" trigram.
     pub fn get_changing_line_positions(&self) -> Vec<usize> {
         self.lines()
             .enumerate()
@@ -134,11 +137,14 @@ impl Hexagram {
                 if matches!(line, Line::Broken { changing: true })
                     || matches!(line, Line::Unbroken { changing: true })
                 {
-                    Some(index + 1)
+                    Some(6 - index)
                 } else {
                     None
                 }
             })
+            .collect::<Vec<usize>>()
+            .into_iter()
+            .rev()
             .collect()
     }
 
@@ -172,5 +178,49 @@ impl Hexagram {
         } else {
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const YANG: Line = Line::Unbroken { changing: false };
+    const OLD_YANG: Line = Line::Unbroken { changing: true };
+
+    /// A `Trigram`'s fields run top to bottom (the order `print_big` draws them),
+    /// so the hexagram's lowest line is `below.2` and its highest is `above.0`.
+    #[test]
+    fn changing_line_positions_count_from_the_bottom() {
+        let lowest_line_changes =
+            Hexagram::new(Trigram(YANG, YANG, YANG), Trigram(YANG, YANG, OLD_YANG));
+        assert_eq!(lowest_line_changes.get_changing_line_positions(), vec![1]);
+
+        let highest_line_changes =
+            Hexagram::new(Trigram(OLD_YANG, YANG, YANG), Trigram(YANG, YANG, YANG));
+        assert_eq!(highest_line_changes.get_changing_line_positions(), vec![6]);
+    }
+
+    /// The Creative with its first and third lines changing becomes Conflict
+    /// (heaven over water), and the positions reported are 1 and 3.
+    #[test]
+    fn positions_agree_with_the_relating_hexagram() {
+        let cast = Hexagram::new(Trigram(YANG, YANG, YANG), Trigram(OLD_YANG, YANG, OLD_YANG));
+        assert_eq!(cast.get_changing_line_positions(), vec![1, 3]);
+
+        let relating = cast.relating_hexagram().expect("two lines are changing");
+        assert_eq!(
+            relating.symbol(false),
+            Hexagram::new(
+                Trigram(YANG, YANG, YANG),
+                Trigram(
+                    Line::Broken { changing: false },
+                    YANG,
+                    Line::Broken { changing: false }
+                )
+            )
+            .symbol(false)
+        );
+        assert_eq!(relating.symbol(false), "䷅");
     }
 }
